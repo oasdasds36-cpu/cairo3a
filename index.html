@@ -1340,6 +1340,10 @@ table.auditx tbody tr.unseen td{background:#fff3cd !important}
       { const pw = parseWarehouse(e.warehouseNum); if(pw){ push(u.warehouseNum, pw.from); push(u.warehouseNum, pw.to); } else push(u.warehouseNum, e.warehouseNum); } { const pp = plateParts(e.truckNum), t = pp.ok ? plateText(pp.d, pp.l) : ''; if(t && !u.truckNum.includes(t)) u.truckNum.push(t); }
       push(u.driverName, e.driverName);
     });
+    // قوائم من ملف الإكسل
+    ["1","2","3","4","5","6","7","8","9","10","11","12","13","14","15","مخزن الشروق","مخزن النقل النهرى","مخزن الساحة النهرية","مخزن محمد فتحى","مخزن سيسكوترانس","مخزن هجربونا","مخزن الرحاب","16","ماكينه 1","ماكينه 2","ماكينه 3","ماكينه 4","ماكينه 5","17","18","19","الهزاز","المحرقة","المخازن الجديدة","المخازن القديمة","مركب الشحن","امام مخزن 16","ساحة مخزن 16","شفاط 9","الجراج","ساحه رصيف 15","الساحه","الساحه النهريه","الطريق الملغى","الشركة البحرية","20","21","23","مخزن الصوامع","مخزن الفهد","مخزن الصوامع 2","مخزن كريستال","باب مخزن 4","امام مخازن الصوامع","ساحة 16","رصيف 16","تصفية الشفاط","تكنيس الماكينه","امام الجراج"].forEach(v => push(u.warehouseNum, v));
+    ["بذره صويا امريكى","يوريا","نقل يوريا","اذرة برازيلى","بذرة صويا امريكى","قمح","قمح روسي","مرتجع يوريا","فوسفات خام","بذرة صويا"].forEach(v => push(u.cargoType, v));
+    ["AXION ESTI","AURORA TRADER","LORENZO","CL CHENZHO","VERTOM MERIDIAAN","AT 27","TIDE NAVIGATOR","AMIR BEY","REK ELITE","SAFEEN SAFA","HARUKA","GOLDEN TRADER","IRIDA GS","MEDWAY SPIRIT"].forEach(v => push(u.shipName, v));
     sharedCargo.forEach(v => push(u.cargoType, v));
     DRIVERS.forEach(d => push(u.driverName, d.n));
     sugg = u;
