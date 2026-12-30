@@ -553,6 +553,8 @@ table.auditx tbody tr.unseen td{background:#fff3cd !important}
             <div class="resolved" id="resolved-driverName" style="display:none"></div>
           </div></div>
         </div>
+        <div class="field"><input type="number" id="tons" class="inp" min="0" step="0.01" inputmode="decimal" placeholder="&nbsp;" /><label for="tons">الكمية بالطن (اختياري)</label></div>
+        <label style="display:flex;gap:6px;align-items:center;margin:8px 0;font-weight:700"><input type="checkbox" id="halfTrip" /> نصف نقلة</label>
         <button class="save" onclick="saveEntry()" id="saveBtn">حفظ</button>
       </div>
     </div>
@@ -838,6 +840,8 @@ table.auditx tbody tr.unseen td{background:#fff3cd !important}
     <div class="field"><label>اسم السائق</label><input type="text" id="edit_driverName" class="inp" /></div>
     <div class="field"><label>رقم السيارة</label><input type="text" id="edit_truckNum" class="inp" /></div>
     <div class="field"><label>نوع السيارة</label><div class="chips" id="editOwnerChips" data-target="edit_ownerType" role="group" aria-label="نوع السيارة"></div><input type="hidden" id="edit_ownerType" value="" /></div>
+    <div class="field"><label>الكمية بالطن</label><input type="number" id="edit_tons" class="inp" min="0" step="0.01" /></div>
+    <label style="display:flex;gap:6px;align-items:center;margin:8px 0;font-weight:700"><input type="checkbox" id="edit_half" /> نصف نقلة</label>
     <div class="mact">
       <button class="btn btn-primary" onclick="saveEdit()" id="saveEditBtn">حفظ</button>
       <button class="btn" onclick="closeEdit()">إلغاء</button>
@@ -1713,11 +1717,14 @@ table.auditx tbody tr.unseen td{background:#fff3cd !important}
       shift: shiftName(p.hour),
       createdAt: Timestamp.now()
     };
+    if(Number(val('tons')) > 0) payload.tons = Number(val('tons'));
+    if($('halfTrip').checked) payload.half = true;
     try{
       const ref = doc(collection(db,'entries'));
       const sent = await soon(setDoc(ref, payload));
       gsPush(ref.id, payload);
       clearEntryForm();
+      $('tons').value = ''; $('halfTrip').checked = false;
       const w = entryWhen(payload);
       toast(sent ? ('تم الحفظ — الوردية ' + w.shift) : PENDING);
     }catch(e){
@@ -2026,6 +2033,8 @@ table.auditx tbody tr.unseen td{background:#fff3cd !important}
     $('edit_driverCode').value = e.driverCode || '';
     $('edit_driverName').value = e.driverName || '';
     $('edit_truckNum').value = e.truckNum || '';
+    $('edit_tons').value = e.tons || '';
+    $('edit_half').checked = !!e.half;
     $('edit_ownerType').value = ownerNorm(e.ownerType);
     const lockedMonth = !!closedInfo(entryMonth(e));
     const ro = !window._me || lockedMonth;
@@ -2052,7 +2061,11 @@ table.auditx tbody tr.unseen td{background:#fff3cd !important}
     try{
       const FL = { opType:'نوع العملية', ownerType:'نوع السيارة', shipName:'اسم السفينة', cargoType:'نوع البضاعة', warehouseNum:'المخزن', driverCode:'كود السائق', driverName:'اسم السائق', truckNum:'رقم السيارة' };
       const NV = { opType: val('edit_opType'), ownerType: ownerNorm(val('edit_ownerType')), shipName: val('edit_shipName').trim().toUpperCase(), cargoType: val('edit_cargoType').trim(), warehouseNum: val('edit_warehouseNum').trim(), driverCode: val('edit_driverCode').trim(), driverName: val('edit_driverName').trim(), truckNum: truckNum };
+      const tons = Math.max(0, Number(val('edit_tons')) || 0), half = $('edit_half').checked;
+      NV.tons = tons; NV.half = half;
       const chg = [];
+      if((Number(oldE.tons) || 0) !== tons) chg.push('الطن: من «' + (oldE.tons || '—') + '» إلى «' + (tons || '—') + '»');
+      if(!!oldE.half !== half) chg.push(half ? 'أصبحت نصف نقلة' : 'أصبحت نقلة كاملة');
       Object.keys(FL).forEach(k => {
         const a = String(k === 'ownerType' ? ownerNorm(oldE[k]) : (oldE[k] == null ? '' : oldE[k])).trim(), b = String(NV[k] == null ? '' : NV[k]).trim();
         if(a !== b) chg.push(FL[k] + ': من «' + (a || '—') + '» إلى «' + (b || '—') + '»');
@@ -2069,6 +2082,8 @@ table.auditx tbody tr.unseen td{background:#fff3cd !important}
         driverName: val('edit_driverName').trim(),
         truckNum: truckNum,
         ownerType: ownerNorm(val('edit_ownerType')),
+        tons: tons,
+        half: half,
         editedAt: Timestamp.now(),
         editedBy: window._me?.name || '',
         auditId: aref.id
@@ -2180,7 +2195,7 @@ table.auditx tbody tr.unseen td{background:#fff3cd !important}
     r[3] = own ? 'مقاول' : xlNum(e.driverCode);
     r[4] = own ? 'مقاول' : (e.driverName || '');
     r[6] = xlNum(plate); r[7] = t[0]; r[8] = t[1];
-    r[9] = e.cargoType || ''; r[10] = k; r[11] = 1;
+    r[9] = e.cargoType || ''; r[10] = k; r[11] = e.half ? 0.5 : 1; r[12] = e.tons || '';
     const move = parseWarehouse(e.warehouseNum), store = xlStore(e.warehouseNum), ship = e.shipName || '';
     if(k === 'نقل بضاعة'){ r[18] = move ? xlStore(move.from) : store; r[19] = move ? xlStore(move.to) : ''; }
     else if(k.indexOf('شحن') === 0){ r[20] = store; r[21] = ship; }
@@ -2345,7 +2360,8 @@ table.auditx tbody tr.unseen td{background:#fff3cd !important}
 
   function entryIncentive(e){
     if(!e || !String(e.opType || '').trim()) return null;
-    return findRate(e.opType, e.cargoType, entryWhen(e).date);
+    const r = findRate(e.opType, e.cargoType, entryWhen(e).date);
+    return (r != null && e.half) ? r / 2 : r;
   }
 
   function allTypeNames(){
