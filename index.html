@@ -660,12 +660,8 @@ table.auditx tbody tr.unseen td{background:#fff3cd !important}
         <div class="lhead">
           <div class="lh-t">السائقون</div>
           <div class="lh-x">
-            <button type="button" onclick="exportIncentives('xlsx')">⬇ Excel</button>
-            <button type="button" onclick="exportIncentives('csv')">⬇ CSV</button>
             <button type="button" onclick="gsLink()">🔗 ربط الجدول</button>
             <button type="button" onclick="gsSendMonth()">⬆ إرسال الشهر للجدول</button>
-            <button type="button" onclick="copyWorkbook()">📋 نسخ للإكسل</button>
-            <button type="button" onclick="exportWorkbook()">⬇ تصدير للإكسل</button>
           </div>
         </div>
         <div class="fsearch" style="margin-bottom:10px">
@@ -1426,6 +1422,17 @@ table.auditx tbody tr.unseen td{background:#fff3cd !important}
     fieldBadge('driverName');
   });
 
+  // تكتب التعديل وسجله معاً في عملية واحدة، كما تشترط قواعد الحماية
+  function saveAudited(ref, data, opts, action, title, lines){
+    const b = writeBatch(db), a = doc(collection(db,'audit'));
+    const d = Object.assign({}, data, { auditId:a.id });
+    if(opts && opts.mergeFields) b.set(ref, d, { mergeFields: opts.mergeFields.concat('auditId') });
+    else if(opts) b.set(ref, d, opts);
+    else b.set(ref, d);
+    b.set(a, auditData(action, title, lines));
+    return b.commit();
+  }
+
   function saveDrivers(list){
     if(!isAdmin()) return false;
     if(!TYPES_OK || !navigator.onLine){ toast('تحتاج إنترنت لحفظ السائقين', true); return false; }
@@ -1433,7 +1440,8 @@ table.auditx tbody tr.unseen td{background:#fff3cd !important}
     const dl = [];
     list.forEach(d => { const o = om.get(normTxt(d.c)); if(!o) dl.push('إضافة: ' + d.c + ' — ' + d.n); else if(o.n !== d.n) dl.push('تعديل: ' + d.c + ' — من «' + o.n + '» إلى «' + d.n + '»'); });
     (DRIVERS || []).forEach(d => { if(!nmap.has(normTxt(d.c))) dl.push('حذف: ' + d.c + ' — ' + d.n); });
-    setDoc(doc(db,'config','opTypes'), { drivers:list }, { mergeFields:['drivers'] }).then(() => { toast('تم حفظ السائقين'); if(dl.length) logAudit('drivers', 'تعديل سجل السائقين (' + dl.length + ')', dl); }, e => toast('لم يُحفظ: ' + e.message, true));
+    saveAudited(doc(db,'config','opTypes'), { drivers:list }, { mergeFields:['drivers'] }, 'drivers', 'تعديل سجل السائقين (' + dl.length + ')', dl)
+      .then(() => toast('تم حفظ السائقين'), e => toast('لم يُحفظ: ' + e.message, true));
     return true;
   }
   window.addDrivers = function(){
@@ -2447,11 +2455,10 @@ table.auditx tbody tr.unseen td{background:#fff3cd !important}
   async function persistTypes(){
     if(!TYPES_OK || !navigator.onLine){ toast('الأنواع لم تُحمّل أو لا يوجد اتصال بالإنترنت — أعد فتح التطبيق', true); return false; }
     try{
-      await setDoc(doc(db,'config','opTypes'), {
+      await saveAudited(doc(db,'config','opTypes'), {
         types: TYPE_OBJS.map(t => ({ name: t.name, active: t.active !== false })),
         updatedAt: Timestamp.now(), updatedBy: window._me?.name || ''
-      }, { merge:true });
-      logAudit('types', 'تعديل أنواع العمليات', TYPE_OBJS.map(t => t.name + (t.active === false ? ' (متوقف)' : ' (متاح)')));
+      }, { merge:true }, 'types', 'تعديل أنواع العمليات', TYPE_OBJS.map(t => t.name + (t.active === false ? ' (متوقف)' : ' (متاح)')));
       return true;
     }catch(e){
       toast('تعذر حفظ الأنواع: ' + (e?.message || e), true);
@@ -2651,8 +2658,9 @@ table.auditx tbody tr.unseen td{background:#fff3cd !important}
     const btn = $('saveRatesBtn');
     btn.disabled = true; btn.textContent = 'جاري الحفظ...';
     try{
-      await setDoc(doc(db,'config','rates'), { rates: out, updatedAt: Timestamp.now(), updatedBy: window._me?.name || '' });
-      logAudit('rates', 'تعديل فئات الحوافز', rateDiff(RATES, out));
+      const rref = doc(db,'config','rates'), body = { rates: out, updatedAt: Timestamp.now(), updatedBy: window._me?.name || '' };
+      if((await getDoc(rref)).exists()) await saveAudited(rref, body, null, 'rates', 'تعديل فئات الحوافز', rateDiff(RATES, out));
+      else await setDoc(rref, body);
       RATES = out; RATES_DRAFT = null; RATES_ERR = ''; RATES_LOADED = true;
       shareCargo();
       toast('تم حفظ الفئات');
